@@ -57,6 +57,7 @@ export default function ReferenceLibrary() {
       <label>Folder <select value={folder} disabled={busy} onChange={e => setFolder(e.target.value)}>
         <option value="">All documents</option>{folders.map(f => <option key={f}>{f}</option>)}
       </select></label>
+      {folder && <><button disabled={busy} onClick={()=>{const name=window.prompt('New folder name',folder);if(name?.trim())void change(async()=>{await referenceRequest('/folders/manage?old='+encodeURIComponent(folder),json('PUT',{name}));setFolder(name.trim());});}}>Rename folder</button><button disabled={busy} onClick={()=>{if(window.confirm('Remove this folder? Its documents will remain in Unfiled.'))void change(async()=>{await referenceRequest('/folders/manage?name='+encodeURIComponent(folder),{method:'DELETE'});setFolder('');});}}>Remove folder</button></>}
       <form onSubmit={e => { e.preventDefault(); void change(async () => {
         const name = newName.trim(); await referenceRequest('/folders', json('POST', {name}));
         setFolder(name); setNewName('');
@@ -96,9 +97,10 @@ export default function ReferenceLibrary() {
         <select aria-label={'Folder for ' + doc.name} disabled={busy} value={doc.folder || ''} onChange={e=>{
           const name=e.target.value; void change(async()=>{await referenceRequest('/'+doc.id+'/folder',json('PUT',{name}));});
         }}><option value="">Unfiled</option>{folders.map(f=><option key={f}>{f}</option>)}</select>
-        <input aria-label={'Use ' + doc.name + ' in chat'} type="checkbox" checked={Boolean(doc.selected)} disabled={busy || !doc.characters} onChange={() => void select(doc)} />
+        <label className="reference-toggle">Use in chat <input aria-label={'Use ' + doc.name + ' in chat'} type="checkbox" checked={Boolean(doc.selected)} disabled={busy || !doc.characters} onChange={() => void select(doc)} /></label>
+        <div className="library-item-actions"><button disabled={busy} onClick={()=>{const name=window.prompt('Document name',doc.name);if(name?.trim())void change(async()=>{await referenceRequest('/'+doc.id+'/name',json('PUT',{name}));});}}>Rename</button><button disabled={busy} onClick={()=>{if(window.confirm('Remove '+doc.name+' from the library and chat references?'))void change(async()=>{await referenceRequest('/'+doc.id,{method:'DELETE'});});}}>Remove</button></div>
       </div>)}
-      {!docs.some(doc => !folder || doc.folder === folder) && <p>No documents added yet.</p>}
+      {!docs.some(doc => !folder || doc.folder === folder) && <p>{folder ? 'No documents in this folder.' : 'No documents added yet.'}</p>}
     </div>
   </section>;
 }

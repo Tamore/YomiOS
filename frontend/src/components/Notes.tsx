@@ -16,6 +16,11 @@ export default function Notes() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { setEditor(null); setEditing(null); setDeleting(null); } };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [busy]);
   async function reload() { const result = await request(); setNotes(result.notes); }
   useEffect(() => { reload().catch(e => setError(String(e))).finally(() => setLoading(false)); }, []);
   async function save() {

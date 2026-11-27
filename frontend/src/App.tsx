@@ -1,24 +1,25 @@
 import Notes from './components/Notes';
 import AcademicDossier from './components/AcademicDossier';
 import ReferenceLibrary from './components/ReferenceLibrary';
+import Study from './components/Study';
+import JapanesePractice from './components/JapanesePractice';
+import ReactMarkdown from 'react-markdown';
 import VoiceHome from './VoiceHome';
 import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import {
-  Send, Volume2, ExternalLink,
+  Send, ExternalLink,
   ChevronDown, ChevronLeft, CheckSquare, Square,
   RefreshCw, Search, Download, AlertCircle, Loader2
 } from 'lucide-react';
 import { 
   fetchState, 
   toggleTask as apiToggleTask, 
-  fetchJapaneseCards, 
   fetchCitexStatus, 
   fetchGoogleStatus, 
   searchAcademic, 
   sendChat, 
   fetchChatHistory,
   type Task, 
-  type JapaneseCard,
   type StoredChatMessage 
 } from './api';
 
@@ -36,7 +37,7 @@ interface ChatMessage {
 const dashboardTabs = [
   ['hud', 'Overview'], ['academics', 'Research'], ['profile', 'About me'],
   ['milestones', 'Milestones'], ['universities', 'Universities'],
-  ['notes', 'Notes'], ['documents', 'Documents'], ['dojo', 'Japanese'], ['mcp', 'Connections']
+  ['notes', 'Notes'], ['documents', 'Documents'], ['study', 'Study'], ['dojo', 'Japanese'], ['mcp', 'Connections']
 ] as const;
 type DashboardTab = typeof dashboardTabs[number][0];
 function currentTab(): DashboardTab {
@@ -106,6 +107,7 @@ export default function App() {
     status: 'Checking...' 
   });
   const [isRefreshingHealth, setIsRefreshingHealth] = useState(false);
+  const [healthChecked, setHealthChecked] = useState('');
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -129,6 +131,7 @@ export default function App() {
     setCitexHealth(citex);
     setGoogleHealth(google);
     setIsRefreshingHealth(false);
+    setHealthChecked(new Date().toLocaleTimeString());
   };
 
   // Reload backend tasks & state
@@ -159,7 +162,7 @@ export default function App() {
           id: h.id,
           sender: h.role === "user" ? "user" : "yomi",
           text: h.content,
-          timestamp: h.timestamp ? new Date(h.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Recently",
+          timestamp: h.timestamp ? new Date(/[zZ]|[+-]\d\d:\d\d$/.test(h.timestamp) ? h.timestamp : h.timestamp.replace(' ', 'T') + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : "Recently",
           ...(() => { try { const meta=JSON.parse(h.tool_calls || '{}'); return {toolUsed:meta.tool_used,downloadUrl:meta.data?.pdf_download_url,webUrl:meta.data?.web_url}; } catch { return {toolUsed:h.tool_calls || undefined}; } })()
         }));
         setMessages(mapped);
@@ -252,48 +255,6 @@ export default function App() {
     }
   };
 
-  // Japanese Dojo State & Live Deck
-  const [cards, setCards] = useState<JapaneseCard[]>([]);
-  const [cardsLoading, setCardsLoading] = useState(true);
-
-  useEffect(() => {
-    fetchJapaneseCards().then(fetched => {
-      if (fetched && fetched.length > 0) {
-        setCards(fetched);
-      }
-      setCardsLoading(false);
-    }).catch(() => {
-      setCardsLoading(false);
-    });
-  }, []);
-
-  const [cardIdx, setCardIdx] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
-  const [quizAnswered, setQuizAnswered] = useState<number | null>(null);
-
-  const fallbackCard: JapaneseCard = {
-    id: 'f1',
-    kanji: "お世話になっております",
-    hiragana: "おせわになっております",
-    romaji: "Osewa ni natte orimasu",
-    meaning: "Thank you for your ongoing support / Guidance",
-    category: "Lab Keigo",
-    level: "N4 / Business",
-    usage_tip: "Essential opening greeting for formal correspondence to laboratory professors and academic mentors."
-  };
-
-  const currentCard = cards.length > 0 ? (cards[cardIdx] || cards[0]) : fallbackCard;
-
-  const speakJapanese = (text: string) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ja-JP';
-      utterance.rate = 0.9;
-      window.speechSynthesis.speak(utterance);
-    }
-  };
-
   // Live Research Satellite Search State (Honest empty initial state)
   const [researchQuery, setResearchQuery] = useState("Decentralized Edge Intelligence");
   const [researchPapers, setResearchPapers] = useState<any[]>([]);
@@ -379,7 +340,7 @@ export default function App() {
                           ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
                           : 'border-white/[0.08] bg-[#0c0c0e]'
                       }`}>
-                        <p className={msg.isError ? "text-rose-200" : "text-zinc-200 whitespace-pre-wrap"}>{msg.text}</p>
+                        <div className="chat-markdown"><ReactMarkdown>{msg.text}</ReactMarkdown></div>
 
                         {/* Direct Download Action Link */}
                         {msg.downloadUrl && (
@@ -411,7 +372,7 @@ export default function App() {
                           </div>
                         )}
 
-                        <div className="message-actions">
+                        <div className="message-actions" data-sender={msg.sender}>
                           <span className="text-[10px] font-mono text-zinc-500">{msg.timestamp}</span>
                           <button onClick={async (e) => {
                             const b=e.currentTarget;b.disabled=true;b.textContent='Saving…';
@@ -422,7 +383,7 @@ export default function App() {
                           <button onClick={async (e) => {
                             const b=e.currentTarget; b.disabled=true; b.textContent='Exporting…';
                             try {
-                              const res=await fetch('http://127.0.0.1:8765/api/documents/pdf', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:msg.text,title:'Yomi notes'})});
+                              const res=await fetch('http://127.0.0.1:8765/api/documents/pdf', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:msg.text,title:msg.text.split('\n')[0].replace(/[#*]/g,'').slice(0,70) || 'Study notes'})});
                               if(!res.ok) throw new Error('Export failed');
                               const data=await res.json();
                               const a=document.createElement('a'); a.href=data.pdf_download_url; a.download=data.filename; a.click();
@@ -715,6 +676,7 @@ export default function App() {
         )}
         {activeTab === 'notes' && <div className="yomi-section-page"><Notes /></div>}
         {activeTab === 'documents' && <div className="yomi-section-page"><ReferenceLibrary /></div>}
+        {activeTab === 'study' && <div className="yomi-section-page"><Study /></div>}
         {activeTab === 'academics' && (
           <div className="yomi-tiles tiles-academics">
             <div className="border-b border-white/[0.06] pb-5">
@@ -787,7 +749,7 @@ export default function App() {
                 ) : researchPapers.length > 0 ? (
                   <div className="space-y-3">
                     {researchPapers.map((paper, idx) => (
-                      <div key={idx} className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] flex flex-wrap items-center justify-between gap-4">
+                      <div key={idx} className="research-result p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] flex flex-wrap items-center justify-between gap-4">
                         <div className="space-y-1 max-w-2xl">
                           <span className="text-[10px] font-mono text-zinc-500">{paper.id || "arXiv"}</span>
                           <h4 className="text-xs md:text-sm font-medium text-white">{paper.title}</h4>
@@ -836,173 +798,7 @@ export default function App() {
         {/* ------------------------------------------------------------- */}
         {/* VIEW 3: NIHONGO DOJO                                          */}
         {/* ------------------------------------------------------------- */}
-        {activeTab === 'dojo' && (
-          <div className="yomi-tiles tiles-dojo">
-            <div className="border-b border-white/[0.06] pb-5">
-              <h1 className="text-2xl font-bold tracking-tight text-white">Nihongo Dojo</h1>
-              <p className="text-xs md:text-sm text-zinc-400 mt-1">
-                Targeted Japanese language acquisition for laboratory research, academic communication (Keigo), and JLPT certification.
-              </p>
-            </div>
-
-            <section className="dojo-tiles">
-              {/* Left: 3D Flip Card */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-zinc-400">
-                    {cardsLoading ? "Loading flashcard deck..." : `Card ${cardIdx + 1} of ${cards.length || 1} · ${currentCard.category}`}
-                  </span>
-                  <span className="text-xs font-mono text-zinc-500">Click card to flip</span>
-                </div>
-
-                <div 
-                  onClick={() => setIsFlipped(prev => !prev)}
-                  className="cursor-pointer h-72 bklit-frame hover:border-white/[0.18] transition-all"
-                >
-                  <div className="bklit-frame-panel flex flex-col justify-between h-full">
-                    {!isFlipped ? (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-zinc-400">
-                            {currentCard.level}
-                          </span>
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              speakJapanese(currentCard.kanji);
-                            }}
-                            className="p-2 rounded-lg bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.1] text-white transition-all"
-                            title="Listen Pronunciation"
-                          >
-                            <Volume2 className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="text-center space-y-2">
-                          <h2 className="text-4xl md:text-5xl font-semibold tracking-wide text-white">
-                            {currentCard.kanji}
-                          </h2>
-                          <p className="text-sm font-mono text-zinc-400">
-                            {currentCard.hiragana}
-                          </p>
-                        </div>
-
-                        <div className="text-center text-xs font-mono text-zinc-500">
-                          Romaji: {currentCard.romaji}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06]" style={{ color: 'var(--chart-1)' }}>
-                            Translation & Academic Context
-                          </span>
-                          <span className="text-xs font-mono text-zinc-500">Tap to flip back</span>
-                        </div>
-
-                        <div className="space-y-3">
-                          <h3 className="text-xl font-medium text-white">
-                            {currentCard.meaning}
-                          </h3>
-                          <p className="text-xs text-zinc-400 leading-relaxed">
-                            {currentCard.usage_tip}
-                          </p>
-                        </div>
-
-                        <div className="text-xs font-mono text-zinc-500">
-                          Category: {currentCard.category} ({currentCard.level})
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Controls */}
-                <div className="flex items-center justify-between pt-2">
-                  <button 
-                    onClick={() => {
-                      setIsFlipped(false);
-                      setCardIdx(prev => (prev > 0 ? prev - 1 : (cards.length > 0 ? cards.length - 1 : 0)));
-                    }}
-                    className="bklit-btn bklit-btn-outline text-xs"
-                  >
-                    Previous Card
-                  </button>
-                  <span className="text-xs font-mono text-zinc-500">
-                    {cardIdx + 1} / {cards.length || 1}
-                  </span>
-                  <button 
-                    onClick={() => {
-                      setIsFlipped(false);
-                      setCardIdx(prev => (prev < (cards.length - 1) ? prev + 1 : 0));
-                    }}
-                    className="bklit-btn bklit-btn-default text-xs"
-                  >
-                    Next Card
-                  </button>
-                </div>
-              </div>
-
-              {/* Right: Rapid Drill Practice */}
-              <div className="space-y-4">
-                <div className="bklit-frame">
-                  <div className="bklit-frame-panel space-y-4">
-                    <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-                      <span className="text-xs font-mono font-medium text-white">Laboratory Interaction Drill</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.04] text-zinc-400">
-                        Formal Keigo
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-500 uppercase">Context Prompt</span>
-                      <p className="text-xs text-zinc-200">
-                        "You are emailing a laboratory professor for the first time requesting thesis guidance. Which phrase is appropriate?"
-                      </p>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      <span className="text-xs text-zinc-400">Select matching translation:</span>
-                      {[
-                        "A. Excuse me for leaving before you",
-                        "B. I humbly look forward to working with you / Best regards",
-                        "C. I have not received your email yet",
-                        "D. Good morning, sensei"
-                      ].map((opt, idx) => (
-                        <button 
-                          key={idx}
-                          onClick={() => setQuizAnswered(idx)}
-                          className={`w-full p-3 rounded-xl border text-left text-xs transition-all ${
-                            quizAnswered === idx
-                              ? idx === 1
-                                ? 'border-emerald-500 bg-emerald-500/10 text-emerald-300'
-                                : 'border-rose-500 bg-rose-500/10 text-rose-300'
-                              : 'border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-white'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-
-                    {quizAnswered !== null && (
-                      <div className={`p-3 rounded-xl text-xs font-mono border ${
-                        quizAnswered === 1 
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' 
-                          : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
-                      }`}>
-                        {quizAnswered === 1 
-                          ? "Correct: 'Yoroshiku onegai itashimasu' is the standard polite Japanese phrase for establishing formal collaboration."
-                          : "Incorrect. Option B is correct: 'I humbly look forward to working with you / Best regards'."
-                        }
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
+        {activeTab === 'dojo' && <JapanesePractice />}
 
         {/* ------------------------------------------------------------- */}
         {/* VIEW 4: MCP & CONNECTIONS                                     */}
@@ -1026,7 +822,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="service-tiles">
+            <p role="status">{isRefreshingHealth ? "Checking services…" : `Last checked: ${healthChecked || "not yet"}`}</p><div className="service-tiles">
               {/* Connection 1: CiteX */}
               <div className="bklit-frame">
                 <div className="bklit-frame-panel flex flex-wrap items-center justify-between gap-4">
@@ -1057,7 +853,7 @@ export default function App() {
                       className="bklit-btn bklit-btn-outline flex items-center gap-1.5"
                     >
                       <RefreshCw className="w-3 h-3" />
-                      <span>Ping</span>
+                      <span>{isRefreshingHealth ? 'Checking…' : 'Ping'}</span>
                     </button>
                   </div>
                 </div>
@@ -1106,7 +902,7 @@ export default function App() {
                         <span className="text-[10px] font-mono text-emerald-400">Active Workspace</span>
                       </div>
                       <p className="text-xs text-zinc-400">
-                        Canonical Git checkout location: D:\Projects\Yomi (branch fix/audit-repairs).
+                        Changes and study progress are stored on this computer.
                       </p>
                     </div>
                   </div>
@@ -1129,6 +925,7 @@ export default function App() {
       {/* ------------------------------------------------------------- */}
       {/* 3. MINIMIZABLE / MAXIMIZABLE DOCKED CONTROLLER                */}
       {/* ------------------------------------------------------------- */}
+      {isWindowOpen && <button className="pipeline-backdrop" aria-label="Close pipeline and return to page" onClick={() => setIsWindowOpen(false)} />}
       <div ref={drawer} data-left={dock.left}
         style={home ? undefined : {
           top: `clamp(0px, calc(${dock.y * 100}dvh - 26px), calc(100dvh - 52px))`,

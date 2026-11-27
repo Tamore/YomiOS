@@ -33,7 +33,7 @@ try {
         $exe = $paths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         if (!$exe) { throw 'Chrome or Edge is required to open Yomi.' }
         $profile = if ($exe -like '*msedge.exe') { 'EdgeProfile' } else { 'ChromeProfile' }
-        Start-Process $exe -ArgumentList "--app=$url --window-size=1600,1000 --user-data-dir=`"$env:LOCALAPPDATA\YomiOS\$profile`""
+        Start-Process $exe -ArgumentList "--app=$url --start-maximized --user-data-dir=`"$env:LOCALAPPDATA\YomiOS\$profile`""
         for ($attempt = 0; $attempt -lt 30 -and !$window; $attempt++) {
             Start-Sleep -Milliseconds 250
             $window = Find-YomiWindow
@@ -44,7 +44,7 @@ try {
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr hwnd);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr hwnd, int command);
 "@
-    if ([Yomi.Window]::IsIconic($window.MainWindowHandle)) { [void][Yomi.Window]::ShowWindowAsync($window.MainWindowHandle, 9) }
+    [void][Yomi.Window]::ShowWindowAsync($window.MainWindowHandle, 3)
     (New-Object -ComObject WScript.Shell).AppActivate($window.Id)
 } finally {
     if ($locked) { $mutex.ReleaseMutex() }

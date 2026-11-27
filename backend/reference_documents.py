@@ -83,6 +83,44 @@ async def upload(request: Request):
 class Folder(BaseModel):
     name: str
 
+@router.put('/api/references/folders/manage')
+def rename_folder(old: str, payload: Folder):
+    name = folder_name(payload.name)
+    with connect() as conn:
+        if not conn.execute('SELECT 1 FROM folders WHERE name=?', (old,)).fetchone():
+            raise HTTPException(404, 'Folder not found.')
+        if name != old and conn.execute('SELECT 1 FROM folders WHERE name=?', (name,)).fetchone():
+            raise HTTPException(409, 'That folder already exists.')
+        conn.execute('UPDATE folders SET name=? WHERE name=?', (name,old))
+        conn.execute('UPDATE filing SET folder=? WHERE folder=?', (name,old))
+    return {'success':True}
+
+@router.delete('/api/references/folders/manage')
+def delete_folder(name: str):
+    with connect() as conn:
+        conn.execute('UPDATE filing SET folder=NULL WHERE folder=?', (name,))
+        conn.execute('DELETE FROM folders WHERE name=?', (name,))
+    return {'success':True}
+
+@router.put('/api/references/{identity}/name')
+def rename_document(identity: str, payload: Folder):
+    name = folder_name(payload.name)
+    with connect() as conn:
+        if not conn.execute('UPDATE documents SET name=? WHERE id=?', (name,identity)).rowcount:
+            raise HTTPException(404, 'Document not found.')
+    return {'success':True}
+
+@router.delete('/api/references/{identity}')
+def delete_document(identity: str):
+    # Preserve an undo record and original bytes locally; removal only affects
+    # the active library and chat reference selection.
+    with connect() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS removed_documents AS SELECT * FROM documents WHERE 0')
+        conn.execute('INSERT INTO removed_documents SELECT * FROM documents WHERE id=?', (identity,))
+        conn.execute('DELETE FROM documents WHERE id=?', (identity,))
+        conn.execute('DELETE FROM filing WHERE id=?', (identity,))
+    return {'success':True}
+
 
 def folder_name(value):
     name = value.strip()

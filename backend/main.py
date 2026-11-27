@@ -19,6 +19,7 @@ import database as db
 import brain
 import memory
 from reference_documents import router as reference_router
+from study import router as study_router
 import meta_agent_factory as maf
 from voice_engine import japanese_reply, japanese_audio, synthesize_speech, stream_speech_chunks, DEFAULT_VOICE
 from tools.os_control import get_system_telemetry, get_top_processes
@@ -44,6 +45,7 @@ app = FastAPI(title="Yomi 2.0 Backlit Executive Engine", version="2.0.0")
 from local_speech import router as speech_router
 app.include_router(speech_router)
 app.include_router(reference_router)
+app.include_router(study_router)
 from notes import router as notes_router
 app.include_router(notes_router)
 

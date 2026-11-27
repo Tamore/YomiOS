@@ -54,7 +54,7 @@ export default function AcademicDossier({ compact = false, view = 'research' }: 
     </div></section>}
     {view === 'milestones' && <section className="bklit-frame"><div className="bklit-frame-panel space-y-3">
       <h2 className="text-lg font-bold">Recorded milestones</h2>
-      <ol className="dossier-timeline">{data.timeline.map((item, i) => <li key={i}>{item}</li>)}</ol>
+      <ol className="dossier-timeline">{data.timeline.reduce<string[]>((items, text) => { if (items.length && /:\s*$/.test(items[items.length - 1])) items[items.length - 1] += ' ' + text; else items.push(text); return items; }, []).map((item, i) => <li key={i}>{item}</li>)}</ol>
     </div></section>}
   </>;
 }

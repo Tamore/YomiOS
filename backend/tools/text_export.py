@@ -2,6 +2,7 @@
 from html import escape
 from uuid import uuid4
 from pathlib import Path
+import re
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
@@ -19,7 +20,8 @@ def export_text_pdf(content: str, title: str = "Yomi notes") -> dict:
                 pdfmetrics.registerFont(TTFont("YomiText", str(candidate)))
             font = "YomiText"
             break
-    filename = f"notes-{uuid4().hex}.pdf"
+    slug = re.sub(r'[^A-Za-z0-9 -]', '', title).strip().replace(' ', '-')[:60] or 'Study-notes'
+    filename = f"{slug}-{uuid4().hex[:8]}.pdf"
     path = Path(EXPORTS_DIR) / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     body = ParagraphStyle("Body", fontName=font, fontSize=11, leading=16, spaceAfter=5, splitLongWords=True)

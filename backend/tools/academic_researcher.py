@@ -46,7 +46,7 @@ async def search_arxiv(query: str, max_results: int = 3) -> List[Dict[str, Any]]
         params = {"id_list": id_match.group(1)}
     else:
         params = {
-            "search_query": f"all:{clean_query}",
+            "search_query": ' AND '.join(f'(ti:{word} OR abs:{word})' for word in re.findall(r'\w+', clean_query)),
             "start": 0,
             "max_results": max_results,
             "sortBy": "relevance",

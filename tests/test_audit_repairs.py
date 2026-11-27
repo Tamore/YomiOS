@@ -24,6 +24,13 @@ from tools.admissions_engine import calculate_lab_match
 import mcp_server
 
 class TestYomiAuditRepairs(unittest.TestCase):
+    def setUp(self):
+        # config may already have been imported by another test module.
+        # Patch the actual database destination, not only the environment.
+        self.task_path = patch.object(db, 'DB_PATH', Path(_test_data.name) / 'tasks.db')
+        self.task_path.start()
+        self.addCleanup(self.task_path.stop)
+        db.init_db()
 
     def test_code_runner_disabled_by_default(self):
         """Verify arbitrary Python execution is disabled by default."""

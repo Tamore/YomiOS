@@ -15,6 +15,11 @@ export default function VoiceHome({ onDictate, onSend, renderChat, panel, setPan
   const sendRef = useRef(onSend);
   sendRef.current = onSend;
   const [chatting, setChatting] = useState(false);
+  useEffect(() => {
+    if (!chatting) return;
+    const frame = requestAnimationFrame(() => { const history = document.querySelector('.home-chat-history'); if (history) history.scrollTop = history.scrollHeight; });
+    return () => cancelAnimationFrame(frame);
+  }, [chatting]);
   const [phase, setPhase] = useState<Phase>('idle');
   const [caption, setCaption] = useState<string>('');
   const [audioLevel, setAudioLevel] = useState<number>(0);
