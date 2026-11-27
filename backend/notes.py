@@ -1,14 +1,15 @@
 """Private local notes, shared by the dashboard and conversational tools."""
+import os
 import sqlite3
 from contextlib import closing
 from uuid import uuid4
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from typing import Literal
 from config import WORKSPACE_ROOT
 
-DB_PATH = WORKSPACE_ROOT / "notes.db"
 router = APIRouter(prefix="/api/notes", tags=["notes"])
 
 class NoteInput(BaseModel):
@@ -17,9 +18,14 @@ class NoteInput(BaseModel):
     color: Literal["rose", "lavender", "amber"] = "rose"
     pinned: bool = False
 
+def get_db_path() -> Path:
+    root = Path(os.getenv("YOMI_WORKSPACE_ROOT", str(WORKSPACE_ROOT))).expanduser().resolve()
+    return root / "notes.db"
+
 def connection():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    db_path = get_db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, color TEXT NOT NULL, pinned INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
     return conn

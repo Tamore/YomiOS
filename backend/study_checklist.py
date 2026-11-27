@@ -49,3 +49,40 @@ def save_checklist(session_id):
         count = conn.total_changes - before
     return {"reply": f"Added {count} study tasks." if count else "These study tasks are already saved.",
             "tool_used": "task_manager", "data": {"task_modified": bool(count)}}
+
+def book_passage(action, session_id):
+    """Read and bookmark a bounded passage in the explicitly selected book."""
+    with reference_documents.connect() as conn:
+        selected = conn.execute("SELECT id,name FROM documents WHERE selected=1 ORDER BY name").fetchall()
+        if len(selected) != 1:
+            return {"reply": "Select one book in Documents so I know which one to read."}
+        doc = selected[0]
+        text = conn.execute("SELECT text FROM documents WHERE id=?", (doc["id"],)).fetchone()["text"]
+        conn.execute("""CREATE TABLE IF NOT EXISTS reading_progress (
+            session TEXT, document TEXT, position INTEGER NOT NULL,
+            PRIMARY KEY(session, document))""")
+        row = conn.execute("SELECT position FROM reading_progress WHERE session=? AND document=?",
+                           (session_id, doc["id"])).fetchone()
+        start = 0 if row is None else row["position"]
+
+        def boundary(position):
+            end = min(len(text), position + 1200)
+            if end < len(text):
+                split = max(text.rfind(mark, position + 500, end) for mark in ("\n", "。", ". ", " "))
+                if split >= 0:
+                    end = split + 1
+            return end
+
+        if action == "next passage" and row is not None:
+            following = boundary(start)
+            if not text[following:].strip():
+                return {"reply": "You've reached the end of " + doc["name"] + "."}
+            start = following
+        elif action == "start my book":
+            start = 0
+        end = boundary(start)
+        conn.execute("""INSERT INTO reading_progress VALUES(?,?,?)
+                     ON CONFLICT(session,document) DO UPDATE SET position=excluded.position""",
+                     (session_id, doc["id"], start))
+    return {"reply": f"{doc['name']} · characters {start+1}–{end}\n\n{text[start:end].strip()}",
+            "tool_used": "book_passage"}

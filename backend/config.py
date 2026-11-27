@@ -164,7 +164,8 @@ async def safe_http_get(
     url: str,
     timeout: float = 12.0,
     max_redirects: int = 5,
-    headers: Optional[dict] = None
+    headers: Optional[dict] = None,
+    max_bytes: Optional[int] = None
 ) -> httpx.Response:
     """
     Performs an HTTP GET request with SSRF validation on the initial URL
@@ -184,7 +185,24 @@ async def safe_http_get(
             request.headers["Host"] = current_url.netloc.decode("ascii")
             request.url = current_url.copy_with(host=address)
             request.extensions["sni_hostname"] = current_url.raw_host.decode("ascii")
-            response = await client.send(request)
+            if max_bytes is None:
+                response = await client.send(request)
+            else:
+                response = await client.send(request, stream=True)
+                streamed_response = response
+                try:
+                    data = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        data.extend(chunk)
+                        if len(data) > max_bytes:
+                            raise ValueError("Download exceeds the file size limit.")
+                    decoded_headers = dict(response.headers)
+                    decoded_headers.pop('content-encoding', None)
+                    decoded_headers.pop('content-length', None)
+                    response = httpx.Response(response.status_code, headers=decoded_headers,
+                                              content=bytes(data), request=request)
+                finally:
+                    await streamed_response.aclose()
         request.url = current_url
         if not response.is_redirect or not response.headers.get("location"):
             return response

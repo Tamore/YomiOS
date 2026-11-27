@@ -42,6 +42,30 @@ async def _process_intent(user_input: str, session_id: str = "default") -> Dict[
     text = user_input.strip()
     lower = text.lower()
     
+    link = re.search(r"https?://[^\s<>]+", text)
+    if link:
+        from study_download import matches, collect
+        source = link.group().rstrip(".,)")
+        if matches(text, source):
+            return await collect(text, source)
+        from file_download import matches as file_matches, collect as download_file
+        if file_matches(text):
+            return await download_file(text, source)
+    if link and re.search(r"\b(save|import|add|store)\b", lower) and re.search(r"\b(study materials?|study library|documents|folder)\b", lower):
+        from reference_documents import import_page, WebPage
+        from fastapi import HTTPException
+        folder = re.search(r"\bfolder\s+[\"“]([^\"”]+)[\"”]", text, re.I)
+        try:
+            saved = await import_page(WebPage(url=link.group().rstrip(".,)"), folder=folder[1] if folder else "Study materials"))
+        except HTTPException as exc:
+            return {"reply": f"Could not save the page: {exc.detail}", "error": True}
+        return {"reply": f"Saved {saved['name']} in Documents → {saved['folder']}.", "tool_used": "reference_import"}
+
+    reading_command = lower.rstrip(" .!?")
+    if reading_command in {"start my book", "resume my book", "next passage"}:
+        from study_checklist import book_passage
+        return book_passage(reading_command, session_id)
+
     greeting = lower.strip(" .,!?。！、？")
     if greeting in {"hello", "hey", "hi", "hey yomi", "hello yomi", "yo", "morning", "good morning"}:
         return {"reply": "Hi! What would you like to do?", "tool_used": None}
@@ -95,7 +119,8 @@ async def _process_intent(user_input: str, session_id: str = "default") -> Dict[
         else:
             content = text.split(":", 1)[1].strip() if ":" in text else ""
             if not content:
-                content = next((m['content'] for m in reversed(memory.get_recent_chat(session_id, 12)) if m['role'] == 'assistant' and not m['content'].startswith('Saved note')), '')
+                skip_prefixes = ("Saved note", "What should I save?", "Could not save the note")
+                content = next((m['content'] for m in reversed(memory.get_recent_chat(session_id, 12)) if m['role'] == 'assistant' and not any(m['content'].startswith(p) for p in skip_prefixes)), '')
             title = "Quick note"
         if not content:
             return {"reply": "What should I save? Say save note, a title, then a colon and your text, or ask me to save my last reply to notes."}
@@ -145,8 +170,9 @@ async def _process_intent(user_input: str, session_id: str = "default") -> Dict[
         prior_reference = bool(re.search(r"\b(it|this|that|them|list|ingredients|notes|reply|message|conversation)\b", lower))
         if not supplied and not prior_reference:
             return {"reply": "Which text should I export? Use Export PDF under the message, or say export this as PDF after the list.", "tool_used": None}
+        skip_prefixes = ("PDF saved", "Which text should I export?", "Please dictate the list first", "Could not export", "What should I save?")
         content = supplied or next((m["content"] for m in reversed(history)
-                                    if m["role"] == "assistant" and not m["content"].startswith("PDF saved")), "")
+                                    if m["role"] == "assistant" and not any(m["content"].startswith(p) for p in skip_prefixes)), "")
         if not content:
             return {"reply": "Please dictate the list first, or say export as PDF followed by a colon and the text.", "tool_used": None}
         try:

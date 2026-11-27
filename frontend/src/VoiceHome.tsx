@@ -6,12 +6,12 @@ import { listenLocally } from './localListening';
 
 import { synthesizeVoice, getStreamingVoiceUrl } from './api';
 
-type Props = { onSend: (text: string) => Promise<any>; renderChat: (microphone: ReactNode) => ReactNode; panel: boolean; setPanel: (value: boolean) => void; openDashboard: () => void };
+type Props = { onDictate: (text: string) => void; onSend: (text: string) => Promise<any>; renderChat: (microphone: ReactNode) => ReactNode; panel: boolean; setPanel: (value: boolean) => void; openDashboard: () => void };
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking' | 'quiet';
 
 const rosePalette = ['#e77ca5', '#ffe1db', '#76183c'];
 
-export default function VoiceHome({ onSend, renderChat, panel, setPanel, openDashboard }: Props) {
+export default function VoiceHome({ onDictate, onSend, renderChat, panel, setPanel, openDashboard }: Props) {
   const sendRef = useRef(onSend);
   sendRef.current = onSend;
   const [chatting, setChatting] = useState(false);
@@ -192,7 +192,7 @@ export default function VoiceHome({ onSend, renderChat, panel, setPanel, openDas
   }, [setPanel]);
 
   // Activate microphone listening with SpeechRecognition & live FFT
-  const startListening = useCallback(() => {
+  const startListening = useCallback((draft = false) => {
     // Cancel any active audio playback immediately
     playbackId.current++;
     if (audioRef.current) {
@@ -216,6 +216,13 @@ export default function VoiceHome({ onSend, renderChat, panel, setPanel, openDas
           setCaption('I couldn’t catch that. Tap the mic and try again in English or Japanese.');
           return;
         }
+        if (draft) {
+          onDictate(text);
+          setPhase('idle');
+          setCaption('');
+          setAudioLevel(0);
+          return;
+        }
         void processVoiceQuery(text);
       },
       message => {
@@ -224,7 +231,7 @@ export default function VoiceHome({ onSend, renderChat, panel, setPanel, openDas
         setAudioLevel(0);
         setCaption(message);
       });
-  }, [processVoiceQuery]);
+  }, [onDictate, processVoiceQuery]);
 
   // Click or keyboard interruption: interrupts speech playback and immediately begins listening
   const interruptAndListen = useCallback(() => {
@@ -323,9 +330,12 @@ export default function VoiceHome({ onSend, renderChat, panel, setPanel, openDas
 
       <div className="home-chat" onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) setChatting(true); }}>
 
-        {renderChat(<button aria-label={phase === 'listening' ? 'Stop microphone' : 'Speak to Yomi'}
+        {renderChat(<button aria-label={phase === 'listening' ? 'Stop microphone' : chatting ? 'Dictate message' : 'Speak to Yomi'}
           aria-pressed={phase === 'listening'} disabled={phase === 'thinking'}
-          onClick={handleToggleVoice} className="chat-microphone">
+          onClick={() => {
+            if (chatting && phase !== 'listening') startListening(true);
+            else handleToggleVoice();
+          }} className="chat-microphone">
           {phase === 'listening' ? <Square size={18} /> : <Mic size={18} />}
         </button>)}
       </div>

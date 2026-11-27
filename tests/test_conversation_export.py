@@ -1,5 +1,6 @@
 import os, sys, tempfile, unittest, asyncio
 from pathlib import Path
+from contextlib import closing
 from unittest.mock import patch, AsyncMock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 _tmp = tempfile.TemporaryDirectory()
@@ -10,6 +11,9 @@ from config import EXPORTS_DIR
 from pypdf import PdfReader
 
 class ConversationExportTests(unittest.TestCase):
+    def setUp(self):
+        with closing(memory.get_connection()) as conn, conn:
+            conn.execute("DELETE FROM conversation_history WHERE session_id IN ('export-test', 'shared-test', 'empty-test', 'paging-test')")
     def test_export_preserves_text_and_escapes_markup(self):
         text = 'Ingredients\n2 eggs\n150 g flour\nSalt & pepper <optional>'
         data = export_text_pdf(text, 'Ingredient list')

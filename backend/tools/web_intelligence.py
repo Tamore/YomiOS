@@ -74,7 +74,7 @@ async def live_web_search(query: str, max_results: int = 5) -> Dict[str, Any]:
             "results": []
         }
 
-async def scrape_webpage_markdown(url: str) -> Dict[str, Any]:
+async def scrape_webpage_markdown(url: str, *, full_page: bool = False) -> Dict[str, Any]:
     """
     Fetches any public webpage, validates against SSRF on initial request and every redirect hop,
     strips scripts/ads/styles, and extracts clean readable text/markdown structured with headers.
@@ -84,6 +84,8 @@ async def scrape_webpage_markdown(url: str) -> Dict[str, Any]:
         if resp.status_code != 200:
             return {"success": False, "error": f"HTTP {resp.status_code}"}
 
+        if full_page and "html" not in resp.headers.get("content-type", "").lower():
+            return {"success": False, "error": "Use a public HTML page, or upload the PDF under Documents."}
         soup = BeautifulSoup(resp.text, "html.parser")
         for tag in soup(["script", "style", "nav", "footer", "iframe", "noscript", "svg"]):
             tag.decompose()
@@ -96,6 +98,11 @@ async def scrape_webpage_markdown(url: str) -> Dict[str, Any]:
         
         # Condense consecutive blank lines
         lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if full_page:
+            body = "\n".join(lines)
+            if not body or len(body) > 1_000_000:
+                return {"success": False, "error": "The page is empty or too large to import."}
+            return {"success": True, "url": url, "title": title, "text": body}
         cleaned_body = "\n".join(lines[:150]) # First 150 meaningful lines
 
         return {

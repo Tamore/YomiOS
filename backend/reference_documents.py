@@ -23,6 +23,8 @@ def connect():
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, name TEXT, text TEXT, selected INTEGER DEFAULT 0, size INTEGER)")
+    conn.execute("CREATE TABLE IF NOT EXISTS folders (name TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE IF NOT EXISTS filing (id TEXT PRIMARY KEY, folder TEXT, url TEXT)")
     try:
         with conn:
             yield conn
@@ -56,7 +58,7 @@ def extract(name, data):
 @router.get("/api/references")
 def list_documents():
     with connect() as conn:
-        return [dict(row) for row in conn.execute("SELECT id,name,selected,size,length(text) AS characters FROM documents ORDER BY name")]
+        return [dict(row) for row in conn.execute("SELECT d.id,d.name,selected,size,length(text) AS characters,f.folder,f.url FROM documents d LEFT JOIN filing f ON f.id=d.id ORDER BY d.name")]
 
 @router.post("/api/references")
 async def upload(request: Request):
@@ -77,6 +79,89 @@ async def upload(request: Request):
     with connect() as conn:
         conn.execute("INSERT OR IGNORE INTO documents(id,name,text,size) VALUES(?,?,?,?)", (identity,name,text,len(data)))
     return {"id": identity}
+
+class Folder(BaseModel):
+    name: str
+
+
+def folder_name(value):
+    name = value.strip()
+    if not 1 <= len(name) <= 100:
+        raise HTTPException(400, "Use a folder name between 1 and 100 characters.")
+    return name
+
+
+@router.get("/api/references/folders")
+def folders():
+    with connect() as conn:
+        return [row[0] for row in conn.execute("SELECT name FROM folders ORDER BY name COLLATE NOCASE")]
+
+
+@router.post("/api/references/folders")
+def create_folder(payload: Folder):
+    with connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO folders VALUES(?)", (folder_name(payload.name),))
+    return {"success": True}
+
+
+@router.put("/api/references/{identity}/folder")
+def move_document(identity: str, payload: Folder):
+    with connect() as conn:
+        folder = payload.name or None
+        if folder and not conn.execute("SELECT 1 FROM folders WHERE name=?", (folder,)).fetchone():
+            raise HTTPException(404, "Folder not found.")
+        if not conn.execute("SELECT 1 FROM documents WHERE id=?", (identity,)).fetchone():
+            raise HTTPException(404, "Document not found.")
+        conn.execute("INSERT INTO filing(id,folder) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET folder=excluded.folder", (identity,folder))
+    return {"success": True}
+
+
+class WebPage(BaseModel):
+    url: str
+    folder: str = "Study materials"
+
+
+@router.post("/api/references/web")
+async def import_page(payload: WebPage):
+    from tools.web_intelligence import scrape_webpage_markdown
+    folder = folder_name(payload.folder)
+    page = await scrape_webpage_markdown(payload.url, full_page=True)
+    if not page["success"]:
+        raise HTTPException(400, page["error"])
+    text = page["text"]
+    identity = "web_" + hashlib.sha256(payload.url.encode()).hexdigest()
+    with connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO folders VALUES(?)", (folder,))
+        conn.execute("INSERT INTO documents(id,name,text,size) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,text=excluded.text,size=excluded.size",
+                     (identity,page["title"],text,len(text.encode())))
+        conn.execute("INSERT OR REPLACE INTO filing VALUES(?,?,?)", (identity,folder,payload.url))
+    return {"id": identity, "name": page["title"], "folder": folder}
+
+
+@router.post("/api/references/download")
+async def download_file(payload: WebPage):
+    from file_download import collect
+    result = await collect('download', payload.url, payload.folder)
+    if result.get('error'):
+        raise HTTPException(400, result['reply'])
+    return result
+
+
+@router.get("/api/references/{identity}/file")
+def saved_file(identity: str):
+    from fastapi.responses import FileResponse
+    import re
+    if not re.fullmatch(r'[a-f0-9]{64}', identity):
+        raise HTTPException(404, 'File not found')
+    with connect() as conn:
+        row = conn.execute('SELECT name FROM documents WHERE id=?', (identity,)).fetchone()
+    if row:
+        for suffix in ('.download', '.pdf', '.docx', '.txt', '.md'):
+            path = ROOT / (identity + suffix)
+            if path.is_file():
+                return FileResponse(path, filename=row['name'], media_type='application/octet-stream')
+    raise HTTPException(404, 'File not found')
+
 
 class Selection(BaseModel):
     selected: bool

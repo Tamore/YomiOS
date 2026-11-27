@@ -12,6 +12,7 @@ from pydantic import ValidationError
 class NotesTests(unittest.TestCase):
     def setUp(self):
         with closing(notes.connection()) as conn, conn: conn.execute('DELETE FROM notes')
+        with closing(memory.get_connection()) as conn, conn: conn.execute("DELETE FROM conversation_history WHERE session_id IN ('note-ref', 'note-url', 'empty-note')")
     def test_create_update_reopen_and_delete(self):
         first=notes.create_note(notes.NoteInput(title='Reading',content='Paper A\nPaper B'))
         self.assertEqual(notes.list_notes()[0]['content'],'Paper A\nPaper B')

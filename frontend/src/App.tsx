@@ -465,7 +465,7 @@ export default function App() {
       {/* ------------------------------------------------------------- */}
       {/* 1. TOP CHROME & NAVIGATION (Bklit Container & Frame)          */}
       {/* ------------------------------------------------------------- */}
-      {home ? <VoiceHome onSend={handleSendMessage} renderChat={renderChat} panel={isWindowOpen} setPanel={setIsWindowOpen} openDashboard={() => setHome(false)} /> : <>
+      {home ? <VoiceHome onDictate={text => setInput(previous => previous.trimEnd() ? previous.trimEnd() + ' ' + text : text)} onSend={handleSendMessage} renderChat={renderChat} panel={isWindowOpen} setPanel={setIsWindowOpen} openDashboard={() => setHome(false)} /> : <>
       <header className="dashboard-header">
         <button className="dashboard-home" aria-label="Return to Yomi home" title="Yomi home" onClick={() => setHome(true)}>
           <img src={import.meta.env.BASE_URL + 'yomi-symbol.svg'} alt="" width="64" height="64" />

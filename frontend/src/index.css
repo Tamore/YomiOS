@@ -436,3 +436,9 @@ input[type="checkbox"] { accent-color: var(--chart-2); }
   .tiles-hud > *, .tiles-hud .bklit-frame-panel { min-width: 0; max-width: 100%; }
   .tiles-hud .card-scroll { overflow-x: auto; }
 }
+.library-tools form, .library-tools label {display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+.library-tools input,.library-tools select,.library-item select {border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:.45rem .7rem;max-width:100%;min-width:0}
+.library-tools input {flex:1 1 15rem}
+.library-item {grid-template-columns:auto minmax(0,1fr) minmax(5rem,10rem) auto}
+.library-item a {text-decoration:underline;text-underline-offset:3px}
+@media(max-width:540px){.library-item{grid-template-columns:auto minmax(0,1fr) auto}.library-item select{grid-row:2;grid-column:2}.library-item input{grid-row:1;grid-column:3}}
